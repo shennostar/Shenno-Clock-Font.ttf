@@ -1,0 +1,33 @@
+name: Build Clock Font
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install font dependencies
+        run: pip install fonttools shapely
+
+      - name: Build TTF
+        run: python build_font.py
+
+      - name: Upload TTF artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shenno-Clock-Font
+          path: Shenno-Clock-Font.ttf
