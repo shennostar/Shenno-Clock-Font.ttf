@@ -1,4 +1,4 @@
-name: Build Clock Font
+name: Build Clock Font APK
 
 on:
   push:
@@ -26,8 +26,99 @@ jobs:
       - name: Build TTF
         run: python build_font.py
 
-      - name: Upload TTF artifact
+      - name: Package FlipFont APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BT_DIR=$(ls -d "$SDK_ROOT/build-tools/"* | sort -V | tail -n 1)
+          ANDROID_JAR=$(ls "$SDK_ROOT/platforms/"*/android.jar | sort -V | tail -n 1)
+          echo "Using build-tools: $BT_DIR"
+          echo "Using android.jar: $ANDROID_JAR"
+
+          rm -rf apk
+          mkdir -p apk/res/values apk/assets/fonts apk/assets/xml
+
+          cp Shenno-Clock-Font.ttf apk/assets/fonts/ShennoClock.ttf
+
+          cat > apk/assets/xml/shennomonolith.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <font displayname="Shenno Clock">
+              <sans>
+                  <file>
+                      <filename>ShennoClock.ttf</filename>
+                      <droidname>DroidSans.ttf</droidname>
+                  </file>
+                  <file>
+                      <filename>ShennoClock.ttf</filename>
+                      <droidname>DroidSans-Bold.ttf</droidname>
+                  </file>
+              </sans>
+          </font>
+          EOF
+
+          cat > apk/res/values/strings.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">Shenno Clock</string>
+          </resources>
+          EOF
+
+          cat > apk/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.monotype.android.font.shennomonolith"
+              android:versionCode="1"
+              android:versionName="1.0">
+              <uses-sdk
+                  android:minSdkVersion="21"
+                  android:targetSdkVersion="34" />
+              <application
+                  android:label="@string/app_name"
+                  android:hasCode="false"
+                  android:allowBackup="false" />
+          </manifest>
+          EOF
+
+          "$BT_DIR/aapt2" compile --dir apk/res -o apk/compiled_res.zip
+          "$BT_DIR/aapt2" link \
+            -I "$ANDROID_JAR" \
+            --manifest apk/AndroidManifest.xml \
+            -A apk/assets \
+            -0 ttf \
+            -o apk/unsigned.apk \
+            apk/compiled_res.zip
+
+          "$BT_DIR/zipalign" -f -p 4 apk/unsigned.apk apk/aligned.apk
+
+          keytool -genkeypair \
+            -keystore apk/debug.jks \
+            -alias shenno \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass android \
+            -keypass android \
+            -dname "CN=Shenno Clock,O=Shenno,C=EG"
+
+          "$BT_DIR/apksigner" sign \
+            --ks apk/debug.jks \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out Shenno-Clock-Font.apk \
+            apk/aligned.apk
+
+          "$BT_DIR/apksigner" verify --print-certs Shenno-Clock-Font.apk
+          ls -lh Shenno-Clock-Font.apk Shenno-Clock-Font.ttf
+
+      - name: Upload APK and TTF
         uses: actions/upload-artifact@v4
         with:
-          name: Shenno-Clock-Font
-          path: Shenno-Clock-Font.ttf
+          name: Shenno-Clock-Font-APK
+          path: |
+            Shenno-Clock-Font.apk
+            Shenno-Clock-Font.ttf
