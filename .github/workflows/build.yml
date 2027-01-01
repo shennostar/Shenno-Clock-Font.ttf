@@ -26,23 +26,48 @@ jobs:
       - name: Build TTF
         run: python build_font.py
 
-      - name: Package FlipFont APK
+      - name: Patch metadata and package FlipFont APK
         shell: bash
         run: |
           set -euo pipefail
 
+          python - <<'PY'
+          from fontTools.ttLib import TTFont
+
+          ttf = TTFont("Shenno-Clock-Font.ttf")
+
+          os2 = ttf["OS/2"]
+          os2.usWeightClass = 400
+          os2.fsSelection = 0x00C0
+          os2.ulCodePageRange1 = 1
+
+          ttf["head"].macStyle = 0
+
+          name = ttf["name"]
+          for name_id, value in {
+              1: "Shenno Clock",
+              2: "Regular",
+              3: "1.000;SHEN;ShennoClock-Regular",
+              4: "Shenno Clock",
+              6: "ShennoClock-Regular",
+          }.items():
+              name.setName(value, name_id, 3, 1, 0x409)
+              name.setName(value, name_id, 1, 0, 0)
+
+          ttf.save("Shenno-Clock-Font.ttf")
+          print("Patched metadata: Regular, fsSelection=0x00C0, macStyle=0, usWeightClass=400")
+          PY
+
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           BT_DIR=$(ls -d "$SDK_ROOT/build-tools/"* | sort -V | tail -n 1)
           ANDROID_JAR=$(ls "$SDK_ROOT/platforms/"*/android.jar | sort -V | tail -n 1)
-          echo "Using build-tools: $BT_DIR"
-          echo "Using android.jar: $ANDROID_JAR"
 
           rm -rf apk
           mkdir -p apk/res/values apk/assets/fonts apk/assets/xml
 
           cp Shenno-Clock-Font.ttf apk/assets/fonts/ShennoClock.ttf
 
-          cat > apk/assets/xml/shennomonolith.xml <<'EOF'
+          cat > apk/assets/xml/shennoclock.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <font displayname="Shenno Clock">
               <sans>
@@ -68,9 +93,9 @@ jobs:
           cat > apk/AndroidManifest.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-              package="com.monotype.android.font.shennomonolith"
-              android:versionCode="1"
-              android:versionName="1.0">
+              package="com.monotype.android.font.shennoclock"
+              android:versionCode="2"
+              android:versionName="1.1">
               <uses-sdk
                   android:minSdkVersion="21"
                   android:targetSdkVersion="34" />
